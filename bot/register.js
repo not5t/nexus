@@ -19,13 +19,13 @@ const commands = [
     name: "shop",
     description: "Cửa hàng NEXUS (làm mới mỗi giờ)",
     options: [
-      { type: 1, name: "view", description: "Xem 6 vật phẩm đang bán trong giờ này" },
+      { type: 1, name: "view", description: "Xem 10 vật phẩm đang bán trong giờ này" },
       {
         type: 1,
         name: "buy",
-        description: "Mua vật phẩm đang bán",
+        description: "Mua vật phẩm đang bán (dụng cụ chỉ mua được 1 cái mỗi loại)",
         options: [
-          { type: 4, name: "slot", description: "Số thứ tự vật phẩm muốn mua (1-6)", required: true, min_value: 1, max_value: 6 },
+          { type: 4, name: "slot", description: "Số thứ tự vật phẩm muốn mua (1-10)", required: true, min_value: 1, max_value: 10 },
           { type: 4, name: "quantity", description: "Số lượng muốn mua (cần câu chỉ mua được 1)", required: false, min_value: 1, max_value: 10000 },
         ],
       },
@@ -42,6 +42,16 @@ const commands = [
         options: [{ type: 3, name: "item", description: "Chọn vật phẩm bạn đang có", required: true, autocomplete: true }],
       },
     ],
+  },
+  {
+    name: "chop",
+    description: "Chặt gỗ bằng rìu (hồi chiêu 30 giây, tốn 1 độ bền)",
+    options: [{ type: 3, name: "riu", description: "Chọn rìu muốn dùng (bỏ trống để dùng rìu tốt nhất bạn có)", required: false, autocomplete: true }],
+  },
+  {
+    name: "mine",
+    description: "Đào quặng bằng cúp (hồi chiêu 60 giây, tốn 1 độ bền)",
+    options: [{ type: 3, name: "cup", description: "Chọn cúp muốn dùng (bỏ trống để dùng cúp tốt nhất bạn có)", required: false, autocomplete: true }],
   },
   { name: "hoca", description: "Xem hồ cá: các sinh vật đang xuất hiện (làm mới mỗi 20 phút)" },
   { name: "tuica", description: "Xem túi cá của bạn (tối đa 10 con)" },
