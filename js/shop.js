@@ -49,8 +49,8 @@ function renderShop(data) {
 
   const hint = shopEl("div", "shop-hint");
   const line1 = shopEl("div");
-  line1.append("Muốn mua? Vào Discord và gõ ", shopEl("code", "", "/shop buy"), ", chọn ", shopEl("b", "", "slot"), " (1-6) và ", shopEl("b", "", "số lượng"), ".");
-  const line2 = shopEl("div", "", "Cần câu chỉ mua được 1 cái mỗi loại. Thông tin chi tiết chỉ xem được sau khi bạn sở hữu vật phẩm.");
+  line1.append("Muốn mua? Vào Discord và gõ ", shopEl("code", "", "/shop buy"), ", chọn ", shopEl("b", "", "slot"), " (1-10) và ", shopEl("b", "", "số lượng"), ".");
+  const line2 = shopEl("div", "", "Cần câu, rìu và cúp chỉ mua được 1 cái mỗi loại. Thông tin chi tiết chỉ xem được sau khi bạn sở hữu vật phẩm.");
   const line3 = shopEl("div");
   line3.append("Xem đồ bạn đang có: ", shopEl("code", "", "/item view"), " hoặc ", shopEl("code", "", "/balance"), ".");
   hint.append(line1, line2, line3);
