@@ -1,6 +1,7 @@
 import { MasoiRoom } from "./game/gameManager.js";
 import { masoiCommandJson } from "./game/masoiCommand.js";
-import { ITEMS, ITEM_BY_ID, TYPE_NAME, findItem, normalize, currentShop, itemEmbed } from "./game/items.js";
+import { ITEMS, ITEM_BY_ID, TYPE_NAME, isTool, findItem, normalize, currentShop, itemEmbed } from "./game/items.js";
+import { GATHER_SCHEMA, gather, gatherAutocomplete } from "./game/gather.js";
 import { FISH_SCHEMA, hoca, tuica, bosuutap, banca, cauca, fishComponent, fishAutocomplete } from "./game/fishing.js";
 import { rodCapability } from "./game/fish.js";
 export { MasoiRoom };
@@ -67,6 +68,7 @@ function ensureSchema(db) {
         qty INTEGER NOT NULL DEFAULT 0, durability INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (user_id, item_id))`),
       ...FISH_SCHEMA.map(q => db.prepare(q)),
+      ...GATHER_SCHEMA.map(q => db.prepare(q)),
     ])
     .catch(err => {
       schemaReady = null;
@@ -226,7 +228,7 @@ async function getInventory(db, id) {
 
 async function shopView(db, userId) {
   const shop = currentShop();
-  const ownedRods = new Set((await getInventory(db, userId)).filter(r => r.item.type === "rod").map(r => r.item.id));
+  const ownedRods = new Set((await getInventory(db, userId)).filter(r => isTool(r.item)).map(r => r.item.id));
   const lines = shop.slots
     .map(({ slot, item, fixed }) => `**${slot}.** ${item.icon} ${item.name}: **${fmtN(item.price)}** token${fixed ? " 📌" : ""}${ownedRods.has(item.id) ? "  ✅ *đã có*" : ""}`)
     .join("\n");
@@ -238,9 +240,9 @@ async function shopView(db, userId) {
         color: 0xf59e0b,
         fields: [
           { name: "🔄 Làm mới", value: `<t:${shop.refreshAt / 1000}:R>`, inline: true },
-          { name: "🛍️ Cách mua", value: "`/shop buy` chọn **slot** (1-6) và **số lượng**", inline: true },
+          { name: "🛍️ Cách mua", value: "`/shop buy` chọn **slot** (1-10) và **số lượng**", inline: true },
         ],
-        footer: { text: "📌 Cố định • 4 món còn lại đổi ngẫu nhiên mỗi giờ • Xem thông tin đồ bạn có bằng /item view" },
+        footer: { text: "📌 Cố định • 8 món còn lại đổi ngẫu nhiên mỗi giờ • Xem thông tin đồ bạn có bằng /item view" },
       },
     ],
   };
@@ -249,13 +251,13 @@ async function shopView(db, userId) {
 async function shopBuy(db, me, slotNo, qty) {
   const shop = currentShop();
   const slot = shop.slots.find(s => s.slot === slotNo);
-  if (!slot) return secret("❌ Hãy chọn số thứ tự từ 1 đến 6 theo `/shop view`.");
+  if (!slot) return secret("❌ Hãy chọn số thứ tự từ 1 đến 10 theo `/shop view`.");
   if (!Number.isInteger(qty) || qty < 1 || qty > 10000) return secret("❌ Số lượng phải từ 1 đến 10.000.");
   const item = slot.item;
   const now = Date.now();
 
-  if (item.type === "rod") {
-    if (qty !== 1) return secret(`❌ ${item.name} là cần câu nên chỉ mua được **1** cái.`);
+  if (isTool(item)) {
+    if (qty !== 1) return secret(`❌ ${item.name} là dụng cụ có độ bền nên chỉ mua được **1** cái.`);
     const cost = item.price;
     const res = await db.batch([
       // Chỉ thêm khi đủ tiền và chưa có cần câu này; mọi bước sau chạy tiếp nhờ changes()
@@ -271,7 +273,7 @@ async function shopBuy(db, me, slotNo, qty) {
     ]);
     if (res[0].meta.changes === 0) {
       const owned = await db.prepare("SELECT 1 AS x FROM inventory WHERE user_id = ? AND item_id = ? AND qty > 0").bind(me.id, item.id).first();
-      if (owned) return secret(`❌ Bạn đã có **${item.name}** rồi, không thể mua trùng cần câu.`);
+      if (owned) return secret(`❌ Bạn đã có **${item.name}** rồi, không thể mua trùng dụng cụ.`);
       return secret(`💸 Không đủ Token Cá. **${item.name}** giá **${money(cost)}**, bạn đang có **${money(await getBalance(db, me.id))}**.`);
     }
     return buyDone(db, me, item, 1, cost);
@@ -317,6 +319,7 @@ async function itemView(db, userId, input) {
   if (!item) return secret("❌ Không tìm thấy vật phẩm này. Hãy chọn từ danh sách gợi ý khi gõ `/item view`.");
   const own = (await getInventory(db, userId)).find(r => r.item.id === item.id);
   if (!own) return secret(`❌ Bạn không có **${item.name}**. Chỉ xem được thông tin vật phẩm bạn đang sở hữu.`);
+  if (item.viewable === false) return secret(`ℹ️ **${item.name}** là nguyên liệu thông thường nên không có thông tin chi tiết để xem.`);
   const embed = itemEmbed(item, own);
   const cap = item.type === "rod" ? rodCapability(item.id) : null;
   if (cap) {
@@ -331,9 +334,9 @@ async function itemAutocomplete(db, userId, query) {
   const q = normalize(query);
   const inv = await getInventory(db, userId);
   return inv
-    .filter(r => !q || normalize(r.item.name).includes(q))
+    .filter(r => r.item.viewable !== false && (!q || normalize(r.item.name).includes(q)))
     .slice(0, 25)
-    .map(r => ({ name: `${r.item.icon} ${r.item.name}${r.item.type === "bait" ? ` (x${fmtN(r.qty)})` : ""}`.slice(0, 100), value: r.item.id }));
+    .map(r => ({ name: `${r.item.icon} ${r.item.name}${r.item.type === "bait" || r.item.type === "material" ? ` (x${fmtN(r.qty)})` : ""}`.slice(0, 100), value: r.item.id }));
 }
 
 // ---------- Lệnh Discord ----------
@@ -359,8 +362,9 @@ async function runCommand(name, body, env) {
     const id = target ? target.id : me.id;
     const label = target ? cleanName(target.global_name || target.username) : me.name;
     const inv = await getInventory(db, id);
-    const rods = inv.filter(r => r.item.type === "rod");
-    const baits = inv.filter(r => r.item.type === "bait");
+    const of = t => inv.filter(r => r.item.type === t);
+    const names = list => (list.length ? list.map(r => `• ${r.item.name}`).join("\n") : "Chưa có");
+    const mats = of("material");
     return {
       embeds: [
         {
@@ -368,8 +372,11 @@ async function runCommand(name, body, env) {
           description: `**${money(await getBalance(db, id))}**`,
           color: CFG.color,
           fields: [
-            { name: "🎣 Số cần câu", value: rods.length ? rods.map(r => `• ${r.item.name}`).join("\n") : "Chưa có" },
-            { name: "🪱 Số mồi câu", value: baits.length ? baits.map(r => `• ${r.item.name}: **${fmtN(r.qty)}**`).join("\n") : "Chưa có" },
+            { name: "🎣 Số cần câu", value: names(of("rod")) },
+            { name: "🪱 Số mồi câu", value: of("bait").length ? of("bait").map(r => `• ${r.item.name}: **${fmtN(r.qty)}**`).join("\n") : "Chưa có" },
+            { name: "🪓 Số rìu", value: names(of("axe")) },
+            { name: "⛏️ Số cúp", value: names(of("pickaxe")) },
+            { name: "📦 Nguyên liệu", value: mats.length ? mats.map(r => `• ${r.item.icon} ${r.item.name}: **${fmtN(r.qty)}**`).join("\n") : "Chưa có" },
           ],
         },
       ],
@@ -448,6 +455,11 @@ async function runCommand(name, body, env) {
     }
   }
 
+  if (name === "chop" || name === "mine") {
+    const o = body.data.options || [];
+    const tool = (o.find(x => x.name === (name === "chop" ? "riu" : "cup")) || {}).value;
+    return await gather(db, me, name, tool);
+  }
   if (name === "hoca") return hoca(body.guild_id);
   if (name === "tuica") return await tuica(db, me);
   if (name === "banca") return await banca(db, me);
@@ -484,7 +496,7 @@ async function handleInteraction(body, env) {
       if (body.data.name === "item" && focused) return { type: 8, data: { choices: await itemAutocomplete(env.DB, raw.id, focused.value) } };
       const top = (body.data.options || []).find(o => o.focused);
       if (top) {
-        const choices = await fishAutocomplete(env.DB, raw.id, body.data.name, top);
+        const choices = (await fishAutocomplete(env.DB, raw.id, body.data.name, top)) || (await gatherAutocomplete(env.DB, raw.id, body.data.name, top));
         if (choices) return { type: 8, data: { choices } };
       }
     } catch (err) {
