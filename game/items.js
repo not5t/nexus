@@ -158,7 +158,7 @@ const MATERIALS = [
     viewable: true,
     desc: "Kết tinh từ dòng nhựa sống hàng ngàn năm của những cây đại thụ linh thiêng nhất khu rừng. Bên trong viên ngọc màu xanh lục bảo sâu thẳm dường như có một đốm sáng đang nhịp nhàng đập như trái tim của mẹ thiên nhiên.",
   }),
-  mat("mat_pebble", "Đá Cuội", "⚪", "common"),
+  mat("mat_pebble", "Đá Cuội", "🪨", "common"),
   mat("mat_coal", "Quặng Than", "⚫", "common"),
   mat("mat_copper", "Quặng Đồng", "🟠", "uncommon"),
   mat("mat_iron_ore", "Quặng Sắt", "🟤", "uncommon"),
@@ -168,7 +168,7 @@ const MATERIALS = [
   mat("mat_titanium", "Quặng Titan", "🔵", "epic"),
   mat("mat_diamond", "Kim Cương", "💎", "legendary"),
   mat("mat_mithril", "Quặng Mithril", "🔷", "legendary"),
-  mat("mat_magma", "Thạch Mắc Ma", "🔴", "mythic", {
+  mat("mat_magma", "Thạch Mắc Ma", "🌋", "mythic", {
     viewable: true,
     desc: "Một khối khoáng thạch đen sẫm với những đường nứt rực đỏ như mạch máu đang chảy. Sức nóng âm ỉ bên trong nó không bao giờ tắt, sẵn sàng thiêu rụi mọi tạp chất để luyện nên những bảo vật mang sức mạnh hủy diệt.",
   }),
