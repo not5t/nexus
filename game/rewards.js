@@ -11,7 +11,7 @@ export const R_CFG = {
   daily: { silver: 2, streakFrom: 3, streakGold: 1, vipGold: 2 },
   link: { perProviderPerDay: 2, gold: 10, usdCents: 10 },
   referral: { gold: 200 },
-  withdraw: { goldPerVnd: 2, minVnd: 10000, stepVnd: 1000, minTreasuryCents: 3500, defaultVndPerUsd: 25000 },
+  withdraw: { goldPerVnd: 2, minVnd: 10000, stepVnd: 1000, minTreasuryCents: 3500, defaultVndPerUsd: 26000 },
   // Thưởng bảng xếp hạng vượt link theo tuần (Hoa Hồng Vàng): top 1, 2, 3, rồi top 4-10
   weeklyPrizes: [1000, 700, 500, 100, 100, 100, 100, 100, 100, 100],
 };
@@ -165,6 +165,185 @@ export async function applyLinkReward(env, auth, provider, token, now = Date.now
     db.prepare("UPDATE roses SET gold = gold + ? WHERE user_id = ? AND changes() > 0").bind(L.gold, auth.userId),
     db.prepare("INSERT INTO rose_log (user_id, kind, silver, gold, note, created_at) SELECT ?, 'link', 0, ?, ?, ? WHERE changes() > 0").bind(auth.userId, L.gold, `Vượt link ${P.name}`, now),
     db.prepare("UPDATE treasury SET cents = cents + ? WHERE id = 1 AND changes() > 0").bind(L.usdCents),
+    db.prepare("SELECT balance FROM users WHERE id = ?").bind(auth.userId),
+    db.prepare("SELECT gold FROM roses WHERE user_id = ?").bind(auth.userId),
+    db.prepare("SELECT cents FROM treasury WHERE id = 1"),
+    db.prepare("SELECT COUNT(*) AS n FROM link_log WHERE user_id = ? AND day = ? AND provider = ?").bind(auth.userId, day, provider),
+  ]);
+  if (used.meta.changes === 0) return { status: 409, error: "used" };
+  if (logged.meta.changes === 0) return { status: 409, error: "limit_reached", provider };
+  return {
+    status: 200,
+    ok: true,
+    provider,
+    providerName: P.name,
+    token: P.token,
+    gold: L.gold,
+    usdCents: L.usdCents,
+    balance: bal.results[0].balance,
+    goldBalance: rose.results[0].gold,
+    treasuryCents: tre.results[0].cents,
+    used: cnt.results[0].n,
+    limit: L.perProviderPerDay,
+  };
+}
+
+// Embed gửi riêng sau khi vượt link thành công (theo mẫu của bạn)
+export function linkSuccessEmbed(r) {
+  const left = r.limit - r.used;
+  return {
+    title: "Cảm ơn bạn đã vượt link!",
+    description: `💌 Cảm ơn bạn đã hoàn thành liên kết!\nBạn vừa nhận được phần thưởng:\n**+${fmtN(r.token)} Token Cá 🪙**\n**+${fmtN(r.gold)} Hoa Hồng Vàng ${GOLD}**`,
+    color: 0x35c4dc,
+    fields: [
+      { name: "Số dư hiện tại", value: `Token Cá: **${fmtN(r.balance)}** 🪙\nHoa Hồng Vàng: **${fmtN(r.goldBalance)}** ${GOLD}` },
+      { name: "Đóng góp cho NEXUS", value: `Lượt này: **+${fmtUsd(r.usdCents)}**\nTổng kho hiện tại: **${fmtUsd(r.treasuryCents)}**` },
+    ],
+    footer: {
+      text:
+        `Cảm ơn bạn đã dành thời gian ủng hộ NEXUS ❤️\n` +
+        (left > 0 ? `Lượt vượt ${r.providerName} hôm nay: ${r.used}/${r.limit} (còn ${left} lượt)` : "Hẹn gặp lại bạn vào ngày mai sau 00:00!"),
+    },
+    timestamp: new Date().toISOString(),
+  };
+}
+
+// ---------- Đăng nhập hằng ngày trên web ----------
+export async function dailyStatus(env, auth) {
+  const db = env.DB;
+  const today = dayKey();
+  const row = await db.prepare("SELECT last_day, streak, last_vip_day FROM web_daily WHERE user_id = ?").bind(auth.userId).first();
+  const roses = await getRoses(db, auth.userId);
+  const last = row ? row.last_day : 0;
+  const claimedToday = last === today;
+  const alive = last === today || last === today - 1; // bỏ lỡ 1 ngày thì chuỗi bị đặt lại
+  const streak = row && alive ? row.streak : 0;
+  const nextStreak = claimedToday ? streak : streak + 1;
+  const booster = await isBooster(env, auth.userId);
+  const D = R_CFG.daily;
+  return {
+    today,
+    claimedToday,
+    streak,
+    nextStreak,
+    fire: nextStreak >= D.streakFrom, // có "lửa đăng nhập" 🔥 từ ngày thứ 3
+    normalReward: { silver: D.silver, gold: nextStreak >= D.streakFrom ? D.streakGold : 0 },
+    vip: { booster, claimedToday: !!row && row.last_vip_day === today, gold: D.vipGold },
+    roses,
+    resetInMs: (today + 1) * DAY - VN_OFFSET - Date.now(),
+  };
+}
+
+export async function dailyClaim(env, auth, type) {
+  const db = env.DB;
+  const now = Date.now();
+  const today = dayKey(now);
+  const D = R_CFG.daily;
+
+  if (type === "vip") {
+    const booster = await isBooster(env, auth.userId);
+    if (booster === null) return { status: 503, error: "discord_unavailable" };
+    if (!booster) return { status: 403, error: "not_booster" };
+    const [claimed] = await db.batch([
+      db
+        .prepare("INSERT INTO web_daily (user_id, last_day, streak, last_vip_day) VALUES (?, 0, 0, ?) ON CONFLICT (user_id) DO UPDATE SET last_vip_day = excluded.last_vip_day WHERE web_daily.last_vip_day < excluded.last_vip_day")
+        .bind(auth.userId, today),
+      db.prepare("INSERT INTO roses (user_id, silver, gold) SELECT ?, 0, ? WHERE changes() > 0 ON CONFLICT (user_id) DO UPDATE SET gold = gold + excluded.gold").bind(auth.userId, D.vipGold),
+      db.prepare("INSERT INTO rose_log (user_id, kind, silver, gold, note, created_at) SELECT ?, 'daily_vip', 0, ?, 'Đăng nhập VIP', ? WHERE changes() > 0").bind(auth.userId, D.vipGold, now),
+    ]);
+    if (claimed.meta.changes === 0) return { status: 409, error: "already_claimed" };
+    return { status: 200, ok: true, type, gold: D.vipGold, silver: 0, roses: await getRoses(db, auth.userId) };
+  }
+
+  const row = await db.prepare("SELECT last_day, streak FROM web_daily WHERE user_id = ?").bind(auth.userId).first();
+  if (row && row.last_day === today) return { status: 409, error: "already_claimed" };
+  const streak = row && row.last_day === today - 1 ? row.streak + 1 : 1; // bỏ lỡ một ngày thì quay về ngày 1
+  const gold = streak >= D.streakFrom ? D.streakGold : 0;
+  const [claimed] = await db.batch([
+    db
+      .prepare("INSERT INTO web_daily (user_id, last_day, streak, last_vip_day) VALUES (?, ?, ?, 0) ON CONFLICT (user_id) DO UPDATE SET last_day = excluded.last_day, streak = excluded.streak WHERE web_daily.last_day < excluded.last_day")
+      .bind(auth.userId, today, streak),
+    db.prepare("INSERT INTO roses (user_id, silver, gold) SELECT ?, ?, ? WHERE changes() > 0 ON CONFLICT (user_id) DO UPDATE SET silver = silver + excluded.silver, gold = gold + excluded.gold").bind(auth.userId, D.silver, gold),
+    db.prepare("INSERT INTO rose_log (user_id, kind, silver, gold, note, created_at) SELECT ?, 'daily', ?, ?, ?, ? WHERE changes() > 0").bind(auth.userId, D.silver, gold, `Đăng nhập ngày ${streak}`, now),
+  ]);
+  if (claimed.meta.changes === 0) return { status: 409, error: "already_claimed" };
+  return { status: 200, ok: true, type, streak, silver: D.silver, gold, roses: await getRoses(db, auth.userId) };
+}
+
+// ---------- Giới thiệu bạn bè ----------
+const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"; // bỏ các ký tự dễ nhầm (0/O, 1/l/I)
+function randomCode() {
+  const bytes = crypto.getRandomValues(new Uint8Array(9));
+  return "NEXUS-" + Array.from(bytes, b => CODE_CHARS[b % CODE_CHARS.length]).join("");
+}
+
+export async function ensureReferralCode(db, uid) {
+  const have = await db.prepare("SELECT code FROM referral_codes WHERE user_id = ?").bind(uid).first();
+  if (have) return have.code;
+  for (let i = 0; i < 8; i++) {
+    const code = randomCode();
+    // Mã là duy nhất không phân biệt hoa thường; trùng thì thử mã khác
+    const r = await db.prepare("INSERT OR IGNORE INTO referral_codes (user_id, code) VALUES (?, ?)").bind(uid, code).run();
+    if (r.meta.changes === 1) return code;
+    const again = await db.prepare("SELECT code FROM referral_codes WHERE user_id = ?").bind(uid).first();
+    if (again) return again.code;
+  }
+  throw new Error("Không tạo được mã giới thiệu");
+}
+
+const REASONS = {
+  not_in_server: "Bạn cần tham gia server Discord NEXUS.",
+  need_level4: "Bạn cần có role Level 4 ở server chính.",
+  discord_unavailable: "Chưa kiểm tra được với Discord, hãy thử lại sau ít phút.",
+};
+
+// Tài khoản "mới với NEXUS": chưa từng có giao dịch, vật phẩm hay lượt vượt link
+async function isNewToNexus(db, uid) {
+  const q = async sql => (await db.prepare(sql).bind(uid).first()).n;
+  if ((await q("SELECT COUNT(*) AS n FROM transactions WHERE user_id = ?")) > 0) return false;
+  if ((await q("SELECT COUNT(*) AS n FROM inventory WHERE user_id = ?")) > 0) return false;
+  if ((await q("SELECT COUNT(*) AS n FROM earn_log WHERE user_id = ?")) > 0) return false;
+  if ((await q("SELECT COUNT(*) AS n FROM link_log WHERE user_id = ?")) > 0) return false;
+  if ((await q("SELECT COUNT(*) AS n FROM referrals WHERE inviter_id = ?")) > 0) return false;
+  return true;
+}
+
+export async function referralInfo(env, ctx, auth) {
+  const db = env.DB;
+  const code = await ensureReferralCode(db, auth.userId);
+  // Kiểm tra lại các lời mời đang chờ xác minh của bạn (tối đa 3 người mỗi lần, mỗi người cách nhau 30 giây)
+  const { results: pend } = await db.prepare("SELECT invitee_id FROM referrals WHERE inviter_id = ? AND status = 'pending' AND checked_at < ? ORDER BY created_at LIMIT 3").bind(auth.userId, Date.now() - 30e3).all();
+  for (const p of pend) await referralVerify(env, ctx, p.invitee_id);
+
+  const confirmed = (await db.prepare("SELECT COUNT(*) AS n FROM referrals WHERE inviter_id = ? AND status = 'confirmed'").bind(auth.userId).first()).n;
+  const { results: hist } = await db
+    .prepare("SELECT invitee_name, status, reason, created_at FROM referrals WHERE inviter_id = ? ORDER BY created_at DESC LIMIT 20")
+    .bind(auth.userId)
+    .all();
+  const mine = await db.prepare("SELECT r.status, r.reason, r.created_at, (SELECT name FROM users WHERE id = r.inviter_id) AS inviter_name FROM referrals r WHERE r.invitee_id = ?").bind(auth.userId).first();
+  return {
+    code,
+    confirmed,
+    goldEarned: confirmed * R_CFG.referral.gold,
+    reward: R_CFG.referral.gold,
+    history: hist.map(h => ({ name: cleanName(h.invitee_name), status: h.status, reward: h.status === "confirmed" ? R_CFG.referral.gold : 0, reason: h.status === "pending" ? REASONS[h.reason] || null : null, at: h.created_at })),
+    mine: mine ? { status: mine.status, reason: mine.status === "pending" ? REASONS[mine.reason] || null : null, inviter: mine.inviter_name ? cleanName(mine.inviter_name) : null } : null,
+  };
+}
+
+export async function referralUse(env, ctx, auth, rawCode) {
+  const db = env.DB;
+  const code = String(rawCode || "").trim();
+  if (!/^NEXUS-[A-Za-z0-9]{6,16}$/i.test(code)) return { status: 400, error: "bad_code" };
+  const owner = await db.prepare("SELECT user_id FROM referral_codes WHERE code = ?").bind(code).first();
+  if (!owner) return { status: 404, error: "code_not_found" };
+  if (owner.user_id === auth.userId) return { status: 400, error: "self_referral" }; // tự dùng mã của mình
+  const have = await db.prepare("SELECT 1 AS x FROM referrals WHERE invitee_id = ?").bind(auth.userId).first();
+  if (have) return { status: 409, error: "already_referred" }; // đã gắn với một người giới thiệu
+  if (!(await isNewToNexus(db, auth.userId))) return { status: 403, error: "not_new_account" };
+
+  const ins = await db
+    .prepare("INSERT OR IGNORE INTO referrals (invitee_id, inv? WHERE id = 1 AND changes() > 0").bind(L.usdCents),
     db.prepare("SELECT balance FROM users WHERE id = ?").bind(auth.userId),
     db.prepare("SELECT gold FROM roses WHERE user_id = ?").bind(auth.userId),
     db.prepare("SELECT cents FROM treasury WHERE id = 1"),
