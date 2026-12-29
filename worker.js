@@ -4,6 +4,11 @@ import { ITEMS, ITEM_BY_ID, TYPE_NAME, isTool, findItem, normalize, currentShop,
 import { GATHER_SCHEMA, gather, gatherAutocomplete } from "./game/gather.js";
 import { FISH_SCHEMA, hoca, tuica, bosuutap, banca, cauca, fishComponent, fishAutocomplete } from "./game/fishing.js";
 import { rodCapability } from "./game/fish.js";
+import {
+  REWARD_SCHEMA, R_CFG, LINK_PROVIDERS, treasuryCents, applyLinkReward, linkSuccessEmbed, linkCountsToday, linkTotals,
+  dailyStatus, dailyClaim, referralInfo, referralUse, referralVerify, weeklyBoard, settleWeeks,
+  withdrawInfo, withdrawRequest, withdrawDecide, isAdmin, walletExtras, weekKey,
+} from "./game/rewards.js";
 export { MasoiRoom };
 
 // NEXUS v0.7 (thêm /pay có thuế) - bản gốc v0.6a - Cloudflare Worker: lệnh Discord + API + dữ liệu D1 (không cần bot chạy 24/7)
@@ -14,7 +19,7 @@ const CFG = {
   work: { min: 50, max: 150, cooldownMs: 30 * 60e3 },
   // Vượt link: 1 lần/ngày, reset 00:00 giờ Việt Nam (UTC+7)
   pay: { min: 10, max: 1_000_000, taxPercent: 10 }, // thuế bị hủy khỏi nền kinh tế, người nhận chỉ được phần còn lại
-  earn: { amount: 2000, minSeconds: 20, maxAgeMs: 30 * 60e3, maxStartsPerDay: 10 },
+  earn: { amount: 2000, minSeconds: 20, maxAgeMs: 30 * 60e3, maxStartsPerDay: 14 },
 };
 
 const WORK_STORIES = [
@@ -69,6 +74,7 @@ function ensureSchema(db) {
         PRIMARY KEY (user_id, item_id))`),
       ...FISH_SCHEMA.map(q => db.prepare(q)),
       ...GATHER_SCHEMA.map(q => db.prepare(q)),
+      ...REWARD_SCHEMA.map(q => db.prepare(q)),
     ])
     .catch(err => {
       schemaReady = null;
@@ -151,19 +157,20 @@ async function topPlayers(db, limit = 10) {
   return results.map((r, i) => ({ rank: i + 1, name: cleanName(r.name), avatar: r.avatar, balance: r.balance }));
 }
 
+// Bảng vượt link của tuần này (reset 00:00 thứ Hai giờ Việt Nam)
 async function topLinkers(db, limit = 10) {
   const { results } = await db
     .prepare(
       `SELECT u.name AS name, u.avatar AS avatar, COUNT(*) AS n
-       FROM earn_log e JOIN users u ON u.id = e.user_id
-       GROUP BY e.user_id ORDER BY n DESC, MAX(e.created_at) ASC LIMIT ?`
+       FROM link_log l JOIN users u ON u.id = l.user_id WHERE l.week = ?
+       GROUP BY l.user_id ORDER BY n DESC, MAX(l.created_at) ASC LIMIT ?`
     )
-    .bind(limit)
+    .bind(weekKey(), limit)
     .all();
   return results.map((r, i) => ({ rank: i + 1, name: cleanName(r.name), avatar: r.avatar, count: r.n }));
 }
 
-async function getStats(db) {
+async function getStats(db, env) {
   const now = Date.now();
   const u = await db.prepare("SELECT COUNT(*) AS players, COALESCE(SUM(balance),0) AS supply FROM users").first();
   const t = await db
@@ -184,6 +191,7 @@ async function getStats(db) {
       currency: CFG.currency,
       players: u.players,
       supply: u.supply,
+      treasuryCents: await treasuryCents(env), // tổng kho (USD) hiện ở trang Tổng quan
       transactions: t.total,
       transactions24h: t.last24h,
     },
@@ -436,7 +444,7 @@ async function runCommand(name, body, env) {
     if (opt && opt.value === "links") {
       const top = await topLinkers(db, 10);
       if (!top.length) return embed("🏆 Bảng xếp hạng vượt link", "Chưa có ai vượt link. Hãy vào web, mục Kiếm Token Cá để bắt đầu!");
-      return embed("🏆 Bảng xếp hạng vượt link", top.map(p => `${rankLabel(p)} **${p.name}** — ${p.count} lần vượt link`).join("\n"));
+      return embed("🏆 Bảng xếp hạng vượt link (tuần này)", top.map(p => `${rankLabel(p)} **${p.name}** — ${p.count} lần vượt link`).join("\n"));
     }
 
     const top = await topPlayers(db, 10);
@@ -661,6 +669,30 @@ const siteUrl = env => (env.SITE_URL || "https://not5t.github.io/nexus").replace
 const claimedToday = async (db, id) =>
   !!(await db.prepare("SELECT 1 AS x FROM earn_log WHERE user_id = ? AND day = ?").bind(id, dayKey()).first());
 
+// Nhà cung cấp rút gọn link dùng URL API có placeholder {url} (đặt trong biến môi trường).
+// LƯU Ý: loại này không có xác minh hoàn thành từ nhà cung cấp, chỉ dựa vào mã dùng một lần, thời gian chờ tối thiểu và giới hạn lượt mỗi ngày.
+function templateProvider(envKey, label) {
+  return {
+    ready: env => !!env[envKey] && env[envKey].includes("{url}"),
+    async shorten(env, dest) {
+      const res = await fetch(env[envKey].replace("{url}", encodeURIComponent(dest)), { signal: AbortSignal.timeout(8000) });
+      const text = (await res.text()).trim();
+      let found = /^https?:\/\//.test(text) ? text : null;
+      if (!found) {
+        try {
+          const j = JSON.parse(text);
+          for (const k of ["shortenedUrl", "shortened_url", "short_url", "shortUrl", "url", "link"]) {
+            if (typeof j[k] === "string" && /^https?:\/\//.test(j[k])) { found = j[k]; break; }
+          }
+        } catch {}
+      }
+      if (!found) throw new Error(label + " trả về định dạng lạ: " + text.slice(0, 120));
+      return found;
+    },
+    async verify() { return true; },
+  };
+}
+
 const PROVIDERS = {
   linkvertise: {
     ready: env => !!env.LINKVERTISE_USER_ID && !!env.LINKVERTISE_ANTIBYPASS_TOKEN,
@@ -679,38 +711,26 @@ const PROVIDERS = {
       return res.ok && /true/i.test((await res.text()).trim());
     },
   },
-  link4m: {
-    // Khôi phục cơ chế Link4m cũ: yêu cầu URL API có placeholder {url}.
-    // LƯU Ý: Link4m cũ không xác minh callback hoàn thành từ nhà cung cấp.
-    // Nó chỉ dựa vào token một lần, thời gian chờ tối thiểu và giới hạn 1 lượt/ngày.
-    ready: env => !!env.LINK4M_API_URL && env.LINK4M_API_URL.includes("{url}"),
-    async shorten(env, dest) {
-      const res = await fetch(env.LINK4M_API_URL.replace("{url}", encodeURIComponent(dest)), {
-        signal: AbortSignal.timeout(8000),
-      });
-      const text = (await res.text()).trim();
-      let found = /^https?:\/\//.test(text) ? text : null;
-      if (!found) {
-        try {
-          const j = JSON.parse(text);
-          for (const k of ["shortenedUrl", "shortened_url", "short_url", "shortUrl", "url", "link"]) {
-            if (typeof j[k] === "string" && /^https?:\/\//.test(j[k])) { found = j[k]; break; }
-          }
-        } catch {}
-      }
-      if (!found) throw new Error("Link4m trả về định dạng lạ: " + text.slice(0, 120));
-      return found;
-    },
-    async verify() { return true; }, // tương thích cơ chế Link4m cũ; không phải xác minh nhà cung cấp
-  },
+  link4m: templateProvider("LINK4M_API_URL", "Link4m"),
+  layma: templateProvider("LAYMA_API_URL", "Layma"),
 };
 
-async function earnStatus(env, auth) {
+async function earnStatus(env, ctx, auth) {
+  await settleWeeks(env, ctx).catch(err => console.error("Lỗi chốt tuần:", err)); // trao thưởng các tuần đã kết thúc
+  const counts = await linkCountsToday(env.DB, auth.userId);
+  const totals = await linkTotals(env.DB, auth.userId);
+  const L = R_CFG.link;
+  const providers = Object.fromEntries(
+    Object.entries(LINK_PROVIDERS).map(([k, P]) => [k, { name: P.name, ready: PROVIDERS[k].ready(env), used: counts[k] || 0, limit: L.perProviderPerDay, token: P.token, gold: L.gold, usdCents: L.usdCents }])
+  );
+  const usedTotal = Object.values(counts).reduce((a, b) => a + b, 0);
   return {
-    amount: CFG.earn.amount,
-    claimedToday: await claimedToday(env.DB, auth.userId),
+    providers,
+    usedToday: usedTotal,
+    limitToday: Object.keys(LINK_PROVIDERS).length * L.perProviderPerDay,
     resetInMs: resetInMs(),
-    providers: { linkvertise: PROVIDERS.linkvertise.ready(env), link4m: PROVIDERS.link4m.ready(env) },
+    links: totals,
+    treasuryCents: await treasuryCents(env),
   };
 }
 
@@ -719,7 +739,8 @@ async function earnStart(env, auth, provider) {
   if (!p || !p.ready(env)) return { status: 400, error: "provider_unavailable" };
   const db = env.DB, now = Date.now();
 
-  if (await claimedToday(db, auth.userId)) return { status: 409, error: "already_claimed_today", resetInMs: resetInMs() };
+  const usedHere = (await linkCountsToday(db, auth.userId))[provider] || 0;
+  if (usedHere >= R_CFG.link.perProviderPerDay) return { status: 409, error: "limit_reached", resetInMs: resetInMs() };
   const starts = await db.prepare("SELECT COUNT(*) AS n FROM claims WHERE user_id = ? AND created_at >= ?").bind(auth.userId, now - DAY).first();
   if (starts.n >= CFG.earn.maxStartsPerDay) return { status: 429, error: "too_many_starts" };
 
@@ -764,28 +785,14 @@ async function earnClaim(env, ctx, auth, token, hash) {
   if (!provider || !(await provider.verify(env, hash))) return { status: 403, error: "verify_failed" };
 
   await upsertUser(db, { id: auth.userId, name: auth.name, avatar: auth.avatar });
-  const amount = CFG.earn.amount;
-  // Tất cả trong 1 giao dịch: đánh dấu dùng mã -> ghi nhật ký (1 lần/ngày) -> cộng tiền -> ghi lịch sử
-  const [used, logged, , , bal] = await db.batch([
-    db.prepare("UPDATE claims SET used = 1 WHERE token = ? AND used = 0").bind(token),
-    db.prepare("INSERT OR IGNORE INTO earn_log (user_id, day, provider, created_at) SELECT ?, ?, ?, ? WHERE changes() > 0").bind(auth.userId, dayKey(), c.provider, now),
-    db.prepare("UPDATE users SET balance = balance + ? WHERE id = ? AND changes() > 0").bind(amount, auth.userId),
-    db.prepare("INSERT INTO transactions (user_id, amount, type, note, created_at) SELECT ?, ?, 'link', ?, ? WHERE changes() > 0").bind(auth.userId, amount, "Vượt link nhận thưởng", now),
-    db.prepare("SELECT balance FROM users WHERE id = ?").bind(auth.userId),
-  ]);
+  // Hết lượt của nền tảng này trong ngày thì báo luôn, không đốt mã của người chơi
+  const usedHere = (await linkCountsToday(db, auth.userId))[c.provider] || 0;
+  if (usedHere >= R_CFG.link.perProviderPerDay) return { status: 409, error: "limit_reached", resetInMs: resetInMs() };
 
-  if (used.meta.changes === 0) return { status: 409, error: "used" };
-  if (logged.meta.changes === 0) return { status: 409, error: "already_claimed_today", resetInMs: resetInMs() };
-
-  const balance = bal.results[0].balance;
-  ctx.waitUntil(
-    sendDm(env, auth.userId, {
-      title: "💌 Cảm ơn bạn đã vượt link!",
-      description: `Bạn vừa nhận **${money(amount)}**.\nSố dư hiện tại: **${money(balance)}**.\n\nCảm ơn bạn đã dành thời gian ủng hộ NEXUS ❤️ Hẹn gặp lại bạn vào ngày mai (sau 00:00)!`,
-      color: CFG.color,
-    })
-  );
-  return { status: 200, ok: true, amount, balance };
+  const r = await applyLinkReward(env, auth, c.provider, token, now);
+  if (r.error) return { status: r.status, error: r.error, resetInMs: resetInMs() };
+  ctx.waitUntil(sendDm(env, auth.userId, linkSuccessEmbed(r)));
+  return { status: 200, ok: true, provider: r.provider, providerName: r.providerName, amount: r.token, balance: r.balance, gold: r.gold, goldBalance: r.goldBalance, usdCents: r.usdCents, treasuryCents: r.treasuryCents, used: r.used, limit: r.limit };
 }
 
 // ---------- Router ----------
@@ -830,6 +837,19 @@ export default {
             }
             await env.DB.prepare("DELETE FROM interaction_receipts WHERE created_at < ?").bind(now - DAY).run();
           }
+        }
+        if (body.type === 3 && String(body.data?.custom_id || "").startsWith("wd:")) {
+          if (!isAdmin(env, body)) return reply(200, { type: 4, data: secret("Chỉ quản trị viên mới dùng được nút này.") });
+          const [, act, id] = String(body.data.custom_id).split(":");
+          const adminId = (body.member ? body.member.user : body.user).id;
+          const out = await withdrawDecide(env, ctx, adminId, Number(id), act === "ok");
+          if (out.error) {
+            const msg = { not_found: "Không tìm thấy yêu cầu này.", already_decided: "Yêu cầu này đã được xử lý rồi.", treasury_short: "Quỹ không đủ để duyệt khoản này." }[out.error] || "Không xử lý được.";
+            return reply(200, { type: 4, data: secret(msg) });
+          }
+          const embed = { ...(body.message?.embeds?.[0] || {}), color: out.approve ? 0x57f287 : 0xed4245 };
+          embed.fields = [...(embed.fields || []), { name: "Trạng thái", value: `${out.approve ? "✅ Đã thanh toán" : "❌ Đã từ chối (hoàn Hoa Hồng Vàng)"} bởi <@${adminId}> lúc <t:${Math.floor(Date.now() / 1000)}:f>` }];
+          return reply(200, { type: 7, data: { embeds: [embed], components: [] } });
         }
         const callback = await handleInteraction(body, env);
         if (body.type === 2 && body.data?.name === masoiCommandJson.name && callback.type === 4 && callback.data?.components) {
@@ -890,11 +910,34 @@ export default {
         return reply(status, rest);
       }
 
+      // Đăng nhập hằng ngày, giới thiệu, rút tiền (POST)
+      if (request.method === "POST" && /^\/api\/(daily|referral|withdraw)/.test(url.pathname)) {
+        await ensureSchema(env.DB);
+        const auth = await authenticate(request, env);
+        if (auth.status !== 200) return reply(auth.status, { error: auth.error });
+        let body = {};
+        try { body = await request.json(); } catch {}
+        const out =
+          url.pathname === "/api/daily/claim" ? await dailyClaim(env, auth, body.type === "vip" ? "vip" : "normal") :
+          url.pathname === "/api/referral/use" ? await referralUse(env, ctx, auth, body.code) :
+          url.pathname === "/api/referral/verify" ? await (async () => { const v = await referralVerify(env, ctx, auth.userId, true); return { status: 200, state: v.status, reason: v.reason || null }; })() :
+          url.pathname === "/api/withdraw" ? await withdrawRequest(env, ctx, auth, body) :
+          { status: 404, error: "Not found" };
+        const { status, ...rest } = out;
+        return reply(status, rest);
+      }
+
       if (request.method === "GET") {
         if (url.pathname === "/api/health") return reply(200, { ok: true });
         await ensureSchema(env.DB);
 
-        if (url.pathname === "/api/stats") return reply(200, await getStats(env.DB));
+        if (url.pathname === "/api/daily/status" || url.pathname === "/api/referral" || url.pathname === "/api/withdraw") {
+          const auth = await authenticate(request, env);
+          if (auth.status !== 200) return reply(auth.status, { error: auth.error });
+          return reply(200, url.pathname === "/api/daily/status" ? await dailyStatus(env, auth) : url.pathname === "/api/referral" ? await referralInfo(env, ctx, auth) : await withdrawInfo(env, auth));
+        }
+
+        if (url.pathname === "/api/stats") return reply(200, await getStats(env.DB, env));
 
         if (url.pathname === "/api/shop") {
           const shop = currentShop();
@@ -907,7 +950,7 @@ export default {
 
         if (url.pathname === "/api/leaderboard") {
           if (url.searchParams.get("type") === "links") {
-            return reply(200, { type: "links", top: await topLinkers(env.DB, 10) });
+            return reply(200, await weeklyBoard(env, ctx));
           }
           return reply(200, { type: "tokens", currency: CFG.currency, top: await topPlayers(env.DB, 10) });
         }
@@ -915,13 +958,13 @@ export default {
         if (url.pathname === "/api/earn/status") {
           const auth = await authenticate(request, env);
           if (auth.status !== 200) return reply(auth.status, { error: auth.error });
-          return reply(200, await earnStatus(env, auth));
+          return reply(200, await earnStatus(env, ctx, auth));
         }
 
         if (url.pathname === "/api/me") {
           const auth = await authenticate(request, env);
           if (auth.status !== 200) return reply(auth.status, { error: auth.error });
-          return reply(200, await getWallet(env.DB, auth.userId));
+          return reply(200, { ...(await getWallet(env.DB, auth.userId)), ...(await walletExtras(env, auth)) });
         }
       }
 
