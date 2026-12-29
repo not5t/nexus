@@ -140,3 +140,72 @@
 .shop-hint { margin-top: 16px; padding: 14px 16px; border: 1px dashed var(--border); border-radius: 14px; color: var(--muted); font-size: 13px; line-height: 1.7; }
 .shop-hint code { color: var(--primary); }
 @media (max-width: 520px) { .shop-grid { grid-template-columns: 1fr; } }
+
+/* ---------- Thành phần dùng chung cho các trang mới ---------- */
+.small { font-size: 12px; line-height: 1.6; }
+.input { width: 100%; padding: 11px 13px; border: 1px solid var(--border); border-radius: 12px; background: var(--sidebar); color: var(--text); font: inherit; }
+.input:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+textarea.input { resize: vertical; min-height: 70px; }
+.field { display: grid; gap: 6px; margin-top: 12px; font-weight: 600; font-size: 14px; }
+.field small { font-weight: 400; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.chip { padding: 4px 10px; border-radius: 999px; background: #15384c; color: var(--text); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.chip.gold { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+.chip.usd { background: rgba(34, 197, 94, 0.16); color: #86efac; }
+.toast { position: fixed; left: 50%; bottom: 96px; transform: translate(-50%, 20px); max-width: min(92vw, 460px); padding: 12px 18px; border-radius: 14px; background: #0f3347; border: 1px solid var(--primary); color: var(--text); font-size: 14px; opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s; z-index: 50; }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.btn[disabled] { opacity: 0.55; cursor: not-allowed; }
+
+/* ---------- Hoa Hồng trong trang Ví ---------- */
+.rose-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0 10px; }
+.rose-card { display: grid; gap: 4px; padding: 14px; border: 1px solid var(--border); border-radius: 16px; background: var(--sidebar); }
+.rose-card strong { font-size: 24px; }
+.rose-card.gold { border-color: rgba(245, 158, 11, 0.5); background: linear-gradient(160deg, rgba(245, 158, 11, 0.12), var(--sidebar)); }
+.rose-card.link { border-color: rgba(53, 196, 220, 0.4); }
+@media (max-width: 640px) { .rose-grid { grid-template-columns: 1fr; } }
+
+/* ---------- Đăng nhập hằng ngày ---------- */
+.daily-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 16px; }
+.daily-card { display: flex; flex-direction: column; gap: 6px; padding: 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--sidebar); }
+.daily-card .btn { margin-top: auto; }
+.daily-card.vip { border-color: rgba(245, 158, 11, 0.55); background: linear-gradient(160deg, rgba(245, 158, 11, 0.12), var(--sidebar)); }
+.daily-card.locked { opacity: 0.8; }
+.daily-head { display: flex; align-items: center; gap: 10px; }
+.daily-head h4 { font-size: 16px; }
+.daily-icon { font-size: 26px; }
+.streak-dots { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+.streak-dots .dot { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); font-size: 12px; }
+.streak-dots .dot.on { background: rgba(53, 196, 220, 0.18); border-color: var(--primary); color: var(--text); }
+.daily-hero .wallet-balance { font-variant-numeric: tabular-nums; }
+@media (max-width: 860px) { .daily-grid { grid-template-columns: 1fr; } }
+
+/* ---------- Vượt link và giới thiệu ---------- */
+.prov-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 14px 0; }
+.prov-card { display: flex; flex-direction: column; gap: 6px; padding: 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--sidebar); }
+.prov-card.done { opacity: 0.7; }
+.prov-card .btn { margin-top: auto; }
+.prov-head { display: flex; justify-content: space-between; align-items: center; }
+.prov-count { padding: 3px 10px; border-radius: 999px; background: #15384c; color: var(--primary); font-weight: 700; font-variant-numeric: tabular-nums; }
+.earn-view { margin-top: 14px; }
+.seg { display: flex; gap: 6px; margin-top: 14px; flex-wrap: wrap; }
+@media (max-width: 860px) { .prov-grid { grid-template-columns: 1fr; } }
+.ref-card, .ref-box { display: grid; gap: 8px; margin: 14px 0; padding: 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--sidebar); }
+.ref-code { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--bg); border: 1px dashed var(--primary); }
+.ref-code code { font-size: 18px; font-weight: 700; letter-spacing: 0.5px; word-break: break-all; }
+.ref-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ref-stats div { display: grid; gap: 2px; padding: 10px; border-radius: 12px; background: var(--bg); }
+.ref-stats strong { font-size: 22px; }
+.ref-form { display: flex; gap: 8px; }
+.ref-form .input { flex: 1; }
+.ref-rules { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
+.ref-rules ul { margin: 6px 0 0 18px; display: grid; gap: 4px; color: var(--muted); font-size: 13px; }
+@media (max-width: 640px) { .ref-rules, .ref-stats { grid-template-columns: 1fr; } .ref-form { flex-direction: column; } }
+
+/* ---------- Bảng xếp hạng tuần và rút tiền ---------- */
+.lb-week { display: grid; gap: 6px; margin-bottom: 14px; padding: 14px; border: 1px solid var(--border); border-radius: 16px; background: var(--sidebar); }
+.lb-history { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--sidebar); }
+.lb-history summary { cursor: pointer; font-weight: 600; }
+.lb-history .tx-list { margin-top: 8px; }
+.checklist { list-style: none; display: grid; gap: 8px; margin: 10px 0; }
+.checklist li { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--sidebar); font-size: 14px; }
+.checklist li.ok { border-color: rgba(34, 197, 94, 0.5); }
