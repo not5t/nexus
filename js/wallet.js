@@ -51,6 +51,52 @@ function cooldownCard(title, ms) {
   return card;
 }
 
+const ROSE_KIND = { link: "Vượt link", daily: "Đăng nhập", daily_vip: "Đăng nhập VIP", referral: "Giới thiệu", weekly: "Thưởng tuần", withdraw: "Rút tiền", withdraw_refund: "Hoàn rút tiền" };
+
+// Ba loại tiền tệ có chức năng riêng: Token Cá (trong game), Hoa Hồng Bạc (quyền lợi), Hoa Hồng Vàng (xét rút tiền)
+function roseBlock(data) {
+  const r = data.roses || { silver: 0, gold: 0 };
+  const l = data.links || { total: 0, week: 0 };
+  const hist = Array.isArray(data.roseHistory) ? data.roseHistory : [];
+  const card = (cls, title, value, note) => h("div", { class: "rose-card " + cls }, h("small", { text: title }), h("strong", { text: value }), h("small", { class: "muted", text: note }));
+  return h(
+    "div",
+    {},
+    h(
+      "div",
+      { class: "rose-grid" },
+      card("", ROSE_S + " Hoa Hồng Bạc", fmt(r.silver), "Mở khóa tính năng, quyền lợi"),
+      card("gold", ROSE_G + " Hoa Hồng Vàng", fmt(r.gold), "≈ " + fmt(Math.floor(r.gold / 2)) + "₫ khi rút tiền"),
+      card("link", "🔗 Tổng lần vượt link", fmt(l.total), "Tuần này: " + fmt(l.week) + " lần")
+    ),
+    h("p", { class: "muted small", text: "Ba loại tiền tệ có chức năng riêng, không thay thế lẫn nhau: Token Cá dùng trong trò chơi, Hoa Hồng Bạc dùng cho quyền lợi, Hoa Hồng Vàng dùng để xét rút tiền." }),
+    h("a", { class: "btn btn-ghost btn-small", href: "#rut-tien", text: "💸 Rút tiền" })
+  );
+}
+
+function roseHistory(data) {
+  const hist = Array.isArray(data.roseHistory) ? data.roseHistory : [];
+  if (hist.length === 0) return null;
+  return h(
+    "div",
+    {},
+    h("h4", { class: "wallet-subtitle", text: "Lịch sử Hoa Hồng" }),
+    h(
+      "ul",
+      { class: "tx-list" },
+      hist.map(x =>
+        h(
+          "li",
+          { class: "tx-item" },
+          h("span", { class: "tx-icon", text: x.gold ? "🌹✨" : "🌹" }),
+          h("div", { class: "tx-main" }, h("span", { text: x.note || ROSE_KIND[x.kind] || x.kind }), h("small", { text: (ROSE_KIND[x.kind] || x.kind) + " · " + timeAgo(x.at) })),
+          h("span", { class: "tx-amount", text: [x.silver ? (x.silver > 0 ? "+" : "") + fmt(x.silver) + " 🌹" : "", x.gold ? (x.gold > 0 ? "+" : "") + fmt(x.gold) + " 🌹✨" : ""].filter(Boolean).join(" ") })
+        )
+      )
+    )
+  );
+}
+
 function renderWallet(data) {
   const wrap = document.createElement("div");
 
@@ -71,6 +117,7 @@ function renderWallet(data) {
   hero.appendChild(balance);
   hero.appendChild(rank);
   wrap.appendChild(hero);
+  wrap.appendChild(roseBlock(data));
 
   const cds = document.createElement("div");
   cds.className = "wallet-cooldowns";
@@ -121,6 +168,9 @@ function renderWallet(data) {
     }
     wrap.appendChild(ul);
   }
+
+  const rh = roseHistory(data);
+  if (rh) wrap.appendChild(rh);
 
   walletUi.tag.textContent = "TRỰC TIẾP";
   walletUi.box.replaceChildren(wrap);

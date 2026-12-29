@@ -6,6 +6,8 @@ const ROUTES = {
   "xep-hang": { title: "Bảng xếp hạng", eyebrow: "CỘNG ĐỒNG" },
   "kinh-te": { title: "Kinh tế", eyebrow: "HỆ THỐNG" },
   "cua-hang": { title: "Cửa hàng", eyebrow: "VẬT PHẨM" },
+  "dang-nhap": { title: "Đăng nhập hằng ngày", eyebrow: "MỖI NGÀY" },
+  "rut-tien": { title: "Rút tiền", eyebrow: "VÍ" },
 };
 const DEFAULT_ROUTE = "tong-quan";
 

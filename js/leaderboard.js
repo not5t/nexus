@@ -24,7 +24,49 @@ function lbMessage(icon, title, text, tag) {
   lbUi.box.replaceChildren(box);
 }
 
+// Ngày/tháng theo giờ Việt Nam, tự tính để không phụ thuộc định dạng ngày của từng trình duyệt
+const vnDate = ms => {
+  const d = new Date(ms + 7 * 3600e3);
+  return String(d.getUTCDate()).padStart(2, "0") + "/" + String(d.getUTCMonth() + 1).padStart(2, "0");
+};
+const prizeText = g => "+" + fmt(g) + " " + ROSE_G;
+
+function linkRow(p, withPrize) {
+  const medals = ["🥇", "🥈", "🥉"];
+  const avatar = h("span", { class: "avatar has-img" });
+  if (typeof p.avatar === "string" && p.avatar.startsWith("https://cdn.discordapp.com/")) avatar.appendChild(h("img", { src: p.avatar, alt: "" }));
+  else avatar.textContent = "🐟";
+  return h(
+    "li",
+    { class: "tx-item" },
+    h("span", { class: "tx-icon", text: medals[p.rank - 1] || "#" + p.rank }),
+    avatar,
+    h("div", { class: "tx-main" }, h("span", { text: p.name }), withPrize && p.prize ? h("small", { text: "Thưởng tuần: " + prizeText(p.prize) }) : null),
+    h("span", { class: "tx-amount", text: fmt(p.count) + " lần" })
+  );
+}
+
+// Vượt link: bảng theo tuần, reset 00:00 thứ Hai giờ Việt Nam, top 10 có thưởng Hoa Hồng Vàng
+function renderLinksBoard(data) {
+  const top = Array.isArray(data.top) ? data.top : [];
+  const header = h(
+    "div",
+    { class: "lb-week" },
+    h("strong", { text: "Tuần này: " + vnDate(data.week.startsAt) + " – " + vnDate(data.week.endsAt - 1) }),
+    h("small", { class: "muted" }, "Reset sau ", h("b", { "data-until": data.week.endsAt, text: "--:--:--" }), " (00:00 thứ Hai giờ Việt Nam)"),
+    h("div", { class: "chips" }, [["🥇 Top 1", data.prizes[0]], ["🥈 Top 2", data.prizes[1]], ["🥉 Top 3", data.prizes[2]], ["Top 4-10", data.prizes[3]]].map(([l, g]) => h("span", { class: "chip gold", text: l + ": " + prizeText(g) }))),
+    h("small", { class: "muted", text: "Tính tổng lượt vượt link hợp lệ trên cả 3 nền tảng. Hòa lượt thì ai đạt trước xếp trên. Vị trí không có người đạt sẽ bỏ trống, không cộng dồn sang tuần sau." })
+  );
+  const list = top.length ? h("ul", { class: "tx-list" }, top.map(p => linkRow(p, true))) : h("p", { class: "muted", text: "Tuần này chưa có ai vượt link. Vào trang Kiếm Token Cá để là người đầu tiên!" });
+  const hist = (data.history || []).map(w =>
+    h("details", { class: "lb-history" }, h("summary", { text: "Tuần " + vnDate(w.startsAt) + " – " + vnDate(w.endsAt - 1) + " (" + w.top.length + " người nhận thưởng)" }), h("ul", { class: "tx-list" }, w.top.map(p => linkRow({ ...p, prize: p.gold }, true))))
+  );
+  lbUi.tag.textContent = "VƯỢT LINK";
+  lbUi.box.replaceChildren(...[header, list, hist.length ? h("h4", { class: "wallet-subtitle", text: "Lịch sử các tuần trước" }) : null, ...hist].filter(Boolean));
+}
+
 function renderLeaderboard(data, type) {
+  if (type === "links") return renderLinksBoard(data);
   const cfg = LB_TYPES[type];
   const top = Array.isArray(data.top) ? data.top : [];
   if (top.length === 0) return lbMessage("🌊", "Chưa có ai trên bảng", cfg.empty, cfg.tag);

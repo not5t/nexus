@@ -11,6 +11,7 @@ const CLAIM_ERRORS = {
   used: "Mã này đã được sử dụng rồi.",
   expired: "Mã đã hết hạn (quá 30 phút). Hãy tạo link mới ở trang Kiếm Token Cá.",
   already_claimed_today: "Bạn đã nhận thưởng hôm nay rồi. Quay lại sau 00:00 nhé!",
+  limit_reached: "Bạn đã hết lượt của nền tảng này hôm nay. Hẹn gặp lại bạn vào ngày mai sau 00:00!",
   not_found: "Link không hợp lệ.",
   bad_token: "Link không hợp lệ.",
 };
@@ -68,8 +69,10 @@ async function doClaim() {
     if (res.ok && data.ok) {
       return showClaim(
         "🎉", "Nhận thành công!",
-        "Bạn nhận được " + Number(data.amount).toLocaleString("vi-VN") + " Token Cá 🪙. Số dư hiện tại: " +
-          Number(data.balance).toLocaleString("vi-VN") + ". Cảm ơn bạn đã dành thời gian ủng hộ NEXUS ❤️ (Bot sẽ nhắn riêng cho bạn nếu bạn cho phép nhận tin nhắn riêng.)",
+        "Bạn nhận được +" + Number(data.amount).toLocaleString("vi-VN") + " Token Cá 🪙 và +" + Number(data.gold || 0).toLocaleString("vi-VN") +
+          " Hoa Hồng Vàng 🌹✨. Số dư: " + Number(data.balance).toLocaleString("vi-VN") + " Token Cá, " + Number(data.goldBalance || 0).toLocaleString("vi-VN") +
+          " Hoa Hồng Vàng. Bạn đã đóng góp +$" + (Number(data.usdCents || 0) / 100).toFixed(2).replace(".", ",") + " cho quỹ NEXUS. Lượt " + (data.providerName || "") + " hôm nay: " + data.used + "/" + data.limit +
+          (data.used >= data.limit ? " (hẹn gặp lại bạn vào ngày mai sau 00:00!)" : "") + ". Cảm ơn bạn đã ủng hộ NEXUS ❤️ (Bot sẽ nhắn riêng cho bạn nếu bạn cho phép nhận tin nhắn riêng.)",
         HOME
       );
     }
@@ -89,5 +92,5 @@ if (!/^[0-9a-f]{48}$/.test(claimToken)) {
 } else if (!readApi()) {
   showClaim("🔌", "Chưa kết nối bot", "Mở trang chính NEXUS và kết nối API trước, rồi mở lại link này.", HOME);
 } else {
-  showClaim("🪙", "Nhận Token Cá", "Bạn đã vượt link xong? Bấm nút bên dưới để nhận phần thưởng hôm nay.", { label: "Nhận Token Cá 🪙", onClick: doClaim });
+  showClaim("🪙", "Nhận Token Cá", "Bạn đã vượt link xong? Bấm nút bên dưới để nhận phần thưởng.", { label: "Nhận Token Cá 🪙", onClick: doClaim });
 }
