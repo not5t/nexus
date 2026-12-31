@@ -34,7 +34,7 @@ function providerCard(key, p) {
     try {
       const { status, data } = await nxCall("/api/earn/start", { provider: key });
       if (status === 200 && data.url) return location.assign(data.url);
-      note.textContent = EARN_ERRORS[data.error] || "Có lỗi xảy ra, thử lại sau.";
+      note.textContent = (EARN_ERRORS[data.error] || "Có lỗi xảy ra, thử lại sau.") + (data.detail ? " [chẩn đoán: " + data.detail + "]" : "");
     } catch {
       note.textContent = "Không kết nối được bot, thử lại sau.";
     }
@@ -44,9 +44,39 @@ function providerCard(key, p) {
     "article",
     { class: "prov-card" + (full ? " done" : "") },
     h("div", { class: "prov-head" }, h("h4", { text: p.name }), h("span", { class: "prov-count", text: p.used + "/" + p.limit })),
-    earnChips({ text: "+" + fmt(p.token) + " Token Cá 🪙" }, { text: "+" + p.gold + " " + ROSE_G, cls: "gold" }, { text: "+" + fmtUsd(p.usdCents) + " vào quỹ", cls: "usd" }),
+    earnChips({ text: "+" + fmt(p.token) + " Token Cá 🪙" }, { text: "+" + p.gold + " " + ROSE_G, cls: "gold" }, { text: "+" + fmtUsd(p.usdMills) + " vào quỹ", cls: "usd" }),
     btn,
     note
+  );
+}
+
+// Lưu ý bắt buộc khi vượt link quảng cáo (có thể thu gọn)
+function linkNotice() {
+  const rules = [
+    "Mỗi nền tảng vượt được tối đa 2 lần mỗi ngày (cộng lại tối đa 6 lượt), làm mới lúc 00:00 giờ Việt Nam.",
+    "NEXUS không kiểm soát toàn bộ nội dung quảng cáo do bên thứ ba hiển thị.",
+    "Không tải xuống hoặc cài đặt phần mềm, ứng dụng hay tiện ích không rõ nguồn gốc chỉ vì quảng cáo yêu cầu.",
+    "Không cung cấp mật khẩu Discord, mã OTP, thông tin đăng nhập hoặc thông tin cá nhân nhạy cảm cho trang quảng cáo.",
+    "Không làm theo các yêu cầu đáng ngờ như nhận quà, xác minh tài khoản hoặc thanh toán ngoài ý muốn.",
+    "Chỉ sử dụng liên kết được NEXUS hiển thị và không cố tình gian lận vượt link sử dụng các tool bypass link gian lận. Nếu bị phát hiện, admin sẽ ban ngay lập tức.",
+    "Cấm tạo nhiều tài khoản để trục lợi. Nếu phát hiện, admin sẽ khóa tất cả tài khoản liên quan.",
+  ];
+  const rewards = [
+    "Phần thưởng chỉ được ghi nhận sau khi hệ thống xác minh lượt hoàn thành hợp lệ.",
+    "Lượt trùng lặp, bất thường hoặc vi phạm quy định nhà cung cấp có thể bị từ chối.",
+    "NEXUS có quyền tạm dừng một chương trình nếu phát hiện rủi ro hoặc thay đổi chính sách.",
+  ];
+  return h(
+    "details",
+    { class: "notice-box", open: "" },
+    h("summary", { text: "⚠️ LƯU Ý KHI VƯỢT LINK QUẢNG CÁO NEXUS" }),
+    h("p", { text: "Các liên kết rút gọn có thể hiển thị quảng cáo từ bên thứ ba. Doanh thu từ những chương trình quảng cáo được cho phép có thể góp phần duy trì và phát triển NEXUS." }),
+    h("p", {}, h("strong", { text: "Vui lòng chú ý:" })),
+    h("ol", {}, rules.map(t => h("li", { text: t }))),
+    h("p", {}, h("strong", { text: "Về phần thưởng:" })),
+    h("ul", {}, rewards.map(t => h("li", { text: t }))),
+    h("p", { text: "Sau khi hoàn thành một liên kết hợp lệ, bạn sẽ được chuyển đến trang nhận thưởng của NEXUS." }),
+    h("p", {}, h("strong", { text: "Việc tham gia là tự nguyện. Hãy ưu tiên bảo vệ tài khoản và thiết bị của bạn." }))
   );
 }
 
@@ -56,7 +86,7 @@ function renderLinks(s) {
     "div",
     {},
     h("div", { class: "prov-grid" }, providers),
-    h("p", { class: "muted earn-info" }, "Mỗi nền tảng vượt được tối đa 2 lần mỗi ngày (cộng lại tối đa " + s.limitToday + " lượt), làm mới lúc 00:00 giờ Việt Nam. Link rút gọn có quảng cáo của bên thứ ba, doanh thu giúp duy trì NEXUS. Hãy cẩn thận với quảng cáo lạ và không tải hay cài gì ngoài ý muốn. Vượt link xong, bạn sẽ được đưa tới trang nhận thưởng."),
+    linkNotice(),
     h("p", { class: "muted earn-info", text: "Mỗi lượt hợp lệ còn tính vào bảng xếp hạng vượt link theo tuần (xem trang Bảng xếp hạng)." })
   );
 }

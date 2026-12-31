@@ -21,7 +21,8 @@ function h(tag, props, ...kids) {
 
 const ROSE_S = "🌹";
 const ROSE_G = "🌹✨";
-const fmtUsd = cents => "$" + (Number(cents || 0) / 100).toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// Tiền USD tính bằng 1/1000 đô: 35600 = $35,60; 46 = $0,046; 1 = $0,001
+const fmtUsd = mills => "$" + (Number(mills || 0) / 1000).toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 3 });
 
 function nxFmtWait(ms) {
   if (!(ms > 0)) return "sắp tới";

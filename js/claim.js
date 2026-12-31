@@ -71,7 +71,7 @@ async function doClaim() {
         "🎉", "Nhận thành công!",
         "Bạn nhận được +" + Number(data.amount).toLocaleString("vi-VN") + " Token Cá 🪙 và +" + Number(data.gold || 0).toLocaleString("vi-VN") +
           " Hoa Hồng Vàng 🌹✨. Số dư: " + Number(data.balance).toLocaleString("vi-VN") + " Token Cá, " + Number(data.goldBalance || 0).toLocaleString("vi-VN") +
-          " Hoa Hồng Vàng. Bạn đã đóng góp +$" + (Number(data.usdCents || 0) / 100).toFixed(2).replace(".", ",") + " cho quỹ NEXUS. Lượt " + (data.providerName || "") + " hôm nay: " + data.used + "/" + data.limit +
+          " Hoa Hồng Vàng. Bạn đã đóng góp +$" + (Number(data.usdMills || 0) / 1000).toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 3 }) + " cho quỹ NEXUS. Lượt " + (data.providerName || "") + " hôm nay: " + data.used + "/" + data.limit +
           (data.used >= data.limit ? " (hẹn gặp lại bạn vào ngày mai sau 00:00!)" : "") + ". Cảm ơn bạn đã ủng hộ NEXUS ❤️ (Bot sẽ nhắn riêng cho bạn nếu bạn cho phép nhận tin nhắn riêng.)",
         HOME
       );

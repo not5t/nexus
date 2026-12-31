@@ -158,7 +158,7 @@ function renderOnline(data) {
 
   ui.players.textContent = fmt(eco.players);
   ui.playersNote.textContent = "Người chơi đã có ví";
-  ui.supply.textContent = typeof eco.treasuryCents === "number" ? fmtUsd(eco.treasuryCents) : "—";
+  ui.supply.textContent = typeof eco.treasuryMills === "number" ? fmtUsd(eco.treasuryMills) : "—";
   ui.supplyNote.textContent = "Quỹ NEXUS (USD)";
   ui.tx.textContent = fmt(eco.transactions);
   ui.txNote.textContent = "24 giờ qua: " + fmt(eco.transactions24h);

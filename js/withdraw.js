@@ -21,7 +21,7 @@ function renderWithdraw(d) {
     h("p", { class: "wallet-label", text: "HOA HỒNG VÀNG " + ROSE_G }),
     h("h2", { class: "wallet-balance", text: fmt(d.gold) + " " + ROSE_G }),
     h("p", { class: "muted", text: "≈ " + fmt(d.vndValue) + "₫ (tỉ lệ " + d.rate.gold + " Hoa Hồng Vàng = " + d.rate.vnd + "₫)" }),
-    h("p", { class: "muted", text: "Kho khả dụng của NEXUS: " + fmtUsd(d.availableCents) })
+    h("p", { class: "muted", text: "Kho khả dụng của NEXUS: " + fmtUsd(d.availableMills) })
   );
 
   const checks = h("ul", { class: "checklist" }, d.checks.map(c => h("li", { class: c.ok ? "ok" : "no" }, h("span", { text: c.ok ? "✅" : "⬜" }), c.label)));
