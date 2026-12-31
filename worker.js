@@ -4,8 +4,9 @@ import { ITEMS, ITEM_BY_ID, TYPE_NAME, isTool, findItem, normalize, currentShop,
 import { GATHER_SCHEMA, gather, gatherAutocomplete } from "./game/gather.js";
 import { FISH_SCHEMA, hoca, tuica, bosuutap, banca, cauca, fishComponent, fishAutocomplete } from "./game/fishing.js";
 import { rodCapability } from "./game/fish.js";
+import { extractShortUrl } from "./game/shortlink.js";
 import {
-  REWARD_SCHEMA, R_CFG, LINK_PROVIDERS, treasuryCents, applyLinkReward, linkSuccessEmbed, linkCountsToday, linkTotals,
+  REWARD_SCHEMA, R_CFG, LINK_PROVIDERS, treasuryMills, applyLinkReward, linkSuccessEmbed, linkCountsToday, linkTotals,
   dailyStatus, dailyClaim, referralInfo, referralUse, referralVerify, weeklyBoard, settleWeeks,
   withdrawInfo, withdrawRequest, withdrawDecide, isAdmin, walletExtras, weekKey,
 } from "./game/rewards.js";
@@ -191,7 +192,7 @@ async function getStats(db, env) {
       currency: CFG.currency,
       players: u.players,
       supply: u.supply,
-      treasuryCents: await treasuryCents(env), // tổng kho (USD) hiện ở trang Tổng quan
+      treasuryMills: await treasuryMills(env), // tổng kho (USD) hiện ở trang Tổng quan
       transactions: t.total,
       transactions24h: t.last24h,
     },
@@ -676,17 +677,9 @@ function templateProvider(envKey, label) {
     ready: env => !!env[envKey] && env[envKey].includes("{url}"),
     async shorten(env, dest) {
       const res = await fetch(env[envKey].replace("{url}", encodeURIComponent(dest)), { signal: AbortSignal.timeout(8000) });
-      const text = (await res.text()).trim();
-      let found = /^https?:\/\//.test(text) ? text : null;
-      if (!found) {
-        try {
-          const j = JSON.parse(text);
-          for (const k of ["shortenedUrl", "shortened_url", "short_url", "shortUrl", "url", "link"]) {
-            if (typeof j[k] === "string" && /^https?:\/\//.test(j[k])) { found = j[k]; break; }
-          }
-        } catch {}
-      }
-      if (!found) throw new Error(label + " trả về định dạng lạ: " + text.slice(0, 120));
+      const text = await res.text();
+      const found = extractShortUrl(text, dest);
+      if (!found) throw new Error(label + " (HTTP " + res.status + ") trả về dữ liệu không đọc được: " + text.slice(0, 200));
       return found;
     },
     async verify() { return true; },
@@ -721,7 +714,7 @@ async function earnStatus(env, ctx, auth) {
   const totals = await linkTotals(env.DB, auth.userId);
   const L = R_CFG.link;
   const providers = Object.fromEntries(
-    Object.entries(LINK_PROVIDERS).map(([k, P]) => [k, { name: P.name, ready: PROVIDERS[k].ready(env), used: counts[k] || 0, limit: L.perProviderPerDay, token: P.token, gold: L.gold, usdCents: L.usdCents }])
+    Object.entries(LINK_PROVIDERS).map(([k, P]) => [k, { name: P.name, ready: PROVIDERS[k].ready(env), used: counts[k] || 0, limit: L.perProviderPerDay, token: P.token, gold: L.gold, usdMills: P.usdMills }])
   );
   const usedTotal = Object.values(counts).reduce((a, b) => a + b, 0);
   return {
@@ -730,7 +723,7 @@ async function earnStatus(env, ctx, auth) {
     limitToday: Object.keys(LINK_PROVIDERS).length * L.perProviderPerDay,
     resetInMs: resetInMs(),
     links: totals,
-    treasuryCents: await treasuryCents(env),
+    treasuryMills: await treasuryMills(env),
   };
 }
 
@@ -752,7 +745,8 @@ async function earnStart(env, auth, provider) {
     return { status: 200, url: await p.shorten(env, `${siteUrl(env)}/nhan.html?t=${token}`) };
   } catch (err) {
     console.error("Không tạo được link:", err.message);
-    return { status: 502, error: "shorten_failed" };
+    // Đặt biến DEBUG_EARN = 1 trong Cloudflare để trang web hiện phản hồi thô của nhà cung cấp khi tạo link lỗi
+    return { status: 502, error: "shorten_failed", ...(env.DEBUG_EARN ? { detail: String(err.message).slice(0, 300) } : {}) };
   }
 }
 
@@ -792,7 +786,7 @@ async function earnClaim(env, ctx, auth, token, hash) {
   const r = await applyLinkReward(env, auth, c.provider, token, now);
   if (r.error) return { status: r.status, error: r.error, resetInMs: resetInMs() };
   ctx.waitUntil(sendDm(env, auth.userId, linkSuccessEmbed(r)));
-  return { status: 200, ok: true, provider: r.provider, providerName: r.providerName, amount: r.token, balance: r.balance, gold: r.gold, goldBalance: r.goldBalance, usdCents: r.usdCents, treasuryCents: r.treasuryCents, used: r.used, limit: r.limit };
+  return { status: 200, ok: true, provider: r.provider, providerName: r.providerName, amount: r.token, balance: r.balance, gold: r.gold, goldBalance: r.goldBalance, usdMills: r.usdMills, treasuryMills: r.treasuryMills, used: r.used, limit: r.limit };
 }
 
 // ---------- Router ----------
