@@ -209,3 +209,9 @@ textarea.input { resize: vertical; min-height: 70px; }
 .checklist { list-style: none; display: grid; gap: 8px; margin: 10px 0; }
 .checklist li { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--sidebar); font-size: 14px; }
 .checklist li.ok { border-color: rgba(34, 197, 94, 0.5); }
+
+/* ---------- Khung lưu ý khi vượt link ---------- */
+.notice-box { margin: 14px 0; padding: 14px 16px; border: 1px solid rgba(245, 158, 11, 0.55); border-radius: 14px; background: rgba(245, 158, 11, 0.08); line-height: 1.7; font-size: 14px; }
+.notice-box summary { cursor: pointer; font-weight: 700; color: #fcd34d; }
+.notice-box p { margin: 8px 0; }
+.notice-box ol, .notice-box ul { margin: 6px 0 6px 20px; display: grid; gap: 4px; }
