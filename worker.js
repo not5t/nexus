@@ -672,11 +672,12 @@ const claimedToday = async (db, id) =>
 
 // Nhà cung cấp rút gọn link dùng URL API có placeholder {url} (đặt trong biến môi trường).
 // LƯU Ý: loại này không có xác minh hoàn thành từ nhà cung cấp, chỉ dựa vào mã dùng một lần, thời gian chờ tối thiểu và giới hạn lượt mỗi ngày.
-function templateProvider(envKey, label) {
+// timeoutMs: thời gian tối đa chờ API trả lời. Layma tạo link xong vẫn có thể trả lời rất chậm nên cho chờ lâu hơn.
+function templateProvider(envKey, label, timeoutMs = 15000) {
   return {
     ready: env => !!env[envKey] && env[envKey].includes("{url}"),
     async shorten(env, dest) {
-      const res = await fetch(env[envKey].replace("{url}", encodeURIComponent(dest)), { signal: AbortSignal.timeout(8000) });
+      const res = await fetch(env[envKey].replace("{url}", encodeURIComponent(dest)), { signal: AbortSignal.timeout(Number(env.SHORTEN_TIMEOUT_MS) || timeoutMs) });
       const text = await res.text();
       const found = extractShortUrl(text, dest);
       if (!found) throw new Error(label + " (HTTP " + res.status + ") trả về dữ liệu không đọc được: " + text.slice(0, 200));
@@ -704,8 +705,8 @@ const PROVIDERS = {
       return res.ok && /true/i.test((await res.text()).trim());
     },
   },
-  link4m: templateProvider("LINK4M_API_URL", "Link4m"),
-  layma: templateProvider("LAYMA_API_URL", "Layma"),
+  link4m: templateProvider("LINK4M_API_URL", "Link4m", 15000),
+  layma: templateProvider("LAYMA_API_URL", "Layma", 40000),
 };
 
 async function earnStatus(env, ctx, auth) {
@@ -745,6 +746,7 @@ async function earnStart(env, auth, provider) {
     return { status: 200, url: await p.shorten(env, `${siteUrl(env)}/nhan.html?t=${token}`) };
   } catch (err) {
     console.error("Không tạo được link:", err.message);
+    await db.prepare("DELETE FROM claims WHERE token = ? AND used = 0").bind(token).run().catch(() => {}); // lỗi tạo link không tính vào giới hạn lượt tạo mỗi ngày
     // Đặt biến DEBUG_EARN = 1 trong Cloudflare để trang web hiện phản hồi thô của nhà cung cấp khi tạo link lỗi
     return { status: 502, error: "shorten_failed", ...(env.DEBUG_EARN ? { detail: String(err.message).slice(0, 300) } : {}) };
   }
