@@ -46,9 +46,9 @@ function nxGate(box, tagEl, subject) {
   return true;
 }
 
-async function nxCall(path, body) {
+async function nxCall(path, body, timeoutMs = 10000) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 10000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(getApiUrl() + path, {
       method: body ? "POST" : "GET",

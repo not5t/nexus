@@ -30,9 +30,9 @@ function providerCard(key, p) {
   const note = h("p", { class: "notice" });
   btn.addEventListener("click", async () => {
     btn.disabled = true;
-    note.textContent = "Đang tạo link...";
+    note.textContent = "Đang tạo link, có thể mất vài chục giây, vui lòng đừng tắt trang...";
     try {
-      const { status, data } = await nxCall("/api/earn/start", { provider: key });
+      const { status, data } = await nxCall("/api/earn/start", { provider: key }, 50000); // một số nhà cung cấp trả lời chậm
       if (status === 200 && data.url) return location.assign(data.url);
       note.textContent = (EARN_ERRORS[data.error] || "Có lỗi xảy ra, thử lại sau.") + (data.detail ? " [chẩn đoán: " + data.detail + "]" : "");
     } catch {
